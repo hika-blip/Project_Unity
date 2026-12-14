@@ -1,12 +1,12 @@
 using System.Collections.Generic;
 using UnityEngine;
-using System.Net;
-using System.Net.Sockets;
-using System.Text;
-using System.Threading;
 using TMPro;
 using UnityEngine.UI;
 
+/// <summary>
+/// Getのジェスチャで虫を捕まえる
+/// ※ジェスチャ（UDP 9998）は GestureInputHub がまとめて受信している。このスクリプトはポートを開かない
+/// </summary>
 public class BugCatcher2 : MonoBehaviour
 {
     public List<GameObject> bugs;
@@ -14,17 +14,18 @@ public class BugCatcher2 : MonoBehaviour
     public float catchDistance = 15.0f;
     public float catchAngle = 30.0f;
 
-    private UdpClient udpClient;
-    private Thread receiveThread;
-
-    // ジェスチャー検出フラグ(スレッドセーフ)
-    private readonly object lockObject = new object();
-    private bool gestureDetected = false;
-
     // デバッグ用
     public TextMeshProUGUI getText;
     public TextMeshProUGUI bugNameText; // 虫の名前表示用テキスト
     public TextMeshProUGUI debugText;
+
+    [Header("目標の虫を捕まえたら終了")]
+    [Tooltip("ONなら、下の虫を捕まえてゲットの表示が消えたら、ゲーム終了（「ゲームおわり！」）にする")]
+    public bool endOnTargetCatch = true;
+    [Tooltip("捕まえたらゲーム終了にする虫（bugsリストに入っている虫のオブジェクトをドラッグする）")]
+    public GameObject targetBug;
+    [Tooltip("PathFollower3（空欄なら自動で探す）。ゲーム終了の処理はこちらが行う")]
+    public PathFollower3 pathFollower;
 
     [Header("虫の表示設定")]
     public float bugDisplayDistance = 2.0f; // メインカメラからの距離
@@ -32,25 +33,23 @@ public class BugCatcher2 : MonoBehaviour
     public float bugRotationSpeed = 90.0f; // 虫の回転速度(度/秒)
     public Image targetIllustration; // ターゲットイラスト(捕獲時に非表示)
 
-    private int gestureCount = 0;
-    private bool isRunning = true;
 
     // 効果音用
     [Header("効果音設定")]
     public AudioSource audioSource;
     public AudioClip getCatchSound;
     public AudioClip failureCatchSound;
-    [Tooltip("照準が「獲得可能」に変わったときに流す音")]
-    public AudioClip scopeActiveSound;
-    [Range(0f, 1f)] public float scopeActiveVolume = 1.0f;
-    [Tooltip("この秒数以内に何度も「獲得可能」になっても、音は1回だけ鳴らす(範囲のふちで切り替わり続けるときの連続再生を防ぐ)")]
-    public float scopeActiveSoundCooldown = 0.5f;
-    private float lastScopeActiveSoundTime = -999f;
 
     // テキスト表示クールダウン
+    [Header("捕獲のクールダウン")]
+    [Tooltip("捕獲（成功・失敗）の表示を出してから、次のGetを受け付けるまでの秒数。この間に来たGetは捨てる")]
+    public float textCooldown = 1.0f;
     private float lastTextDisplayTime = -999f;
-    private float textCooldown = 1.0f;
     private bool isTextDisplaying = false;
+    private bool isCatchDisplaying = false; // 「つかまえた！」などの文字を表示している間だけtrue
+
+    /// <summary>捕獲（成功・失敗）の文字を表示している最中か（PathFollower3が終了を待つために使う）</summary>
+    public bool IsCatchDisplaying => isCatchDisplaying;
 
     // セッション記録用
     [Header("セッション記録")]
@@ -120,22 +119,8 @@ public class BugCatcher2 : MonoBehaviour
             Debug.LogWarning("スコープ画像またはスプライトが設定されていません");
         }
 
-        // UDPクライアントの初期化
-        try
-        {
-            udpClient = new UdpClient(9998);
-            Debug.Log("UDP受信開始: ポート9998");
-        }
-        catch (System.Exception e)
-        {
-            Debug.LogError("UDPクライアント初期化エラー: " + e.Message);
-            return;
-        }
-
-        // 受信スレッドの開始
-        receiveThread = new Thread(new ThreadStart(ReceiveData));
-        receiveThread.IsBackground = true;
-        receiveThread.Start();
+        // ジェスチャの受信は GestureInputHub が行う（無ければ自動で作られる）
+        GestureInputHub.Instance.ClearGesture();
 
         // 全ての虫を表示
         foreach (GameObject bug in bugs)
@@ -157,6 +142,21 @@ public class BugCatcher2 : MonoBehaviour
 
         // BugInfoコンポーネントの確認
         ValidateBugInfoComponents();
+
+        // 目標の虫の設定確認
+        if (pathFollower == null)
+        {
+            pathFollower = FindObjectOfType<PathFollower3>();
+        }
+        if (endOnTargetCatch)
+        {
+            if (targetBug == null)
+                Debug.LogWarning("BugCatcher2: 目標の虫（Target Bug）が設定されていません。捕まえて終了する機能は動きません");
+            else if (!bugs.Contains(targetBug))
+                Debug.LogWarning($"BugCatcher2: 目標の虫 {targetBug.name} が bugs リストに入っていません。捕まえられないため、この機能は動きません");
+            if (pathFollower == null)
+                Debug.LogWarning("BugCatcher2: PathFollower3 が見つかりません。捕まえて終了する機能は動きません");
+        }
     }
 
     /// <summary>
@@ -186,13 +186,9 @@ public class BugCatcher2 : MonoBehaviour
 
     void Update()
     {
-        // ジェスチャーフラグをチェック(スレッドセーフ)
-        bool gestureThisFrame = false;
-        lock (lockObject)
-        {
-            gestureThisFrame = gestureDetected;
-            gestureDetected = false;
-        }
+        // Getが来ていたら受け取る（クールダウン中に来たGetも、ここで受け取って捨てる）
+        GestureInputHub hub = GestureInputHub.Instance;
+        bool gestureThisFrame = hub != null && hub.ConsumeGesture();
 
         // スコープ状態を更新(常に)
         UpdateScopeDisplay();
@@ -223,14 +219,15 @@ public class BugCatcher2 : MonoBehaviour
             debugText.text = userInfo +
                            $"獲得状況: {caughtCount}/{totalCount}\n" +
                            $"ジェスチャー: {(gestureThisFrame ? "検出!" : "待機中")}\n" +
-                           $"受信回数: {gestureCount}\n" +
+                           $"受信回数: {(hub != null ? hub.GestureCount : 0)}\n" +
                            $"成功/失敗: {successfulCatches}/{failedCatches}\n" +
                            $"スコープ: {(isBugInRange ? "獲得可能" : "通常")}\n" +
                            $"クールダウン: {(isTextDisplaying ? $"{cooldownRemaining:F1}秒" : "準備完了")}";
         }
 
-        // ジェスチャー検出時の処理(クールダウン中は無視)
-        if (gestureThisFrame && !isTextDisplaying)
+        // ジェスチャー検出時の処理(クールダウン中・ゲーム終了後は無視)
+        bool gameEnded = pathFollower != null && pathFollower.IsGameOver;
+        if (gestureThisFrame && !isTextDisplaying && !gameEnded)
         {
             CheckCatch();
         }
@@ -289,14 +286,6 @@ public class BugCatcher2 : MonoBehaviour
                 if (scopeRectTransform != null)
                 {
                     scopeRectTransform.localScale = Vector3.one * activeScopeScale;
-                }
-
-                // 照準のイラストの切り替えと同時に音を流す
-                if (scopeActiveSound != null && audioSource != null &&
-                    Time.time - lastScopeActiveSoundTime >= scopeActiveSoundCooldown)
-                {
-                    audioSource.PlayOneShot(scopeActiveSound, scopeActiveVolume);
-                    lastScopeActiveSoundTime = Time.time;
                 }
             }
             else
@@ -474,8 +463,13 @@ public class BugCatcher2 : MonoBehaviour
 
         if (getText != null)
         {
-            // 虫を画面中央に表示
+            // 虫を画面中央に表示（目標の虫なら、表示が消えたあとにゲーム終了）
             StartCoroutine(ShowBugAndTextWithCooldown(bug, "つかまえた!", bugName, 1.0f));
+        }
+        else if (endOnTargetCatch && targetBug != null && bug == targetBug && pathFollower != null)
+        {
+            // 表示用テキストがない場合は、すぐにゲーム終了
+            pathFollower.RequestGameOver();
         }
 
         // 全て捕まえたかチェック
@@ -519,6 +513,7 @@ public class BugCatcher2 : MonoBehaviour
     System.Collections.IEnumerator ShowBugAndTextWithCooldown(GameObject bug, string text, string bugName, float displayDuration)
     {
         isTextDisplaying = true;
+        isCatchDisplaying = true;
 
         // ターゲットイラストを非表示
         if (targetIllustration != null)
@@ -593,6 +588,15 @@ public class BugCatcher2 : MonoBehaviour
             targetIllustration.gameObject.SetActive(true);
         }
 
+        isCatchDisplaying = false;
+
+        // 目標の虫を捕まえていたら、ゲットの表示が消えたこのタイミングでゲーム終了
+        if (endOnTargetCatch && targetBug != null && bug == targetBug && pathFollower != null)
+        {
+            Debug.Log($"BugCatcher2: 目標の虫（{targetBug.name}）を捕まえたので、ゲームを終了します");
+            pathFollower.RequestGameOver();
+        }
+
         // クールダウン開始
         lastTextDisplayTime = Time.time;
 
@@ -644,6 +648,7 @@ public class BugCatcher2 : MonoBehaviour
     System.Collections.IEnumerator ShowTextWithCooldown(string text, string bugName, float displayDuration)
     {
         isTextDisplaying = true;
+        isCatchDisplaying = true;
 
         // "Get!"テキストを表示
         if (getText != null)
@@ -667,6 +672,8 @@ public class BugCatcher2 : MonoBehaviour
         if (bugNameText != null)
             bugNameText.gameObject.SetActive(false);
 
+        isCatchDisplaying = false;
+
         // クールダウン開始
         lastTextDisplayTime = Time.time;
 
@@ -676,63 +683,8 @@ public class BugCatcher2 : MonoBehaviour
         isTextDisplaying = false;
     }
 
-    void ReceiveData()
-    {
-        IPEndPoint remoteEP = new IPEndPoint(IPAddress.Any, 9998);
-
-        try
-        {
-            while (isRunning)
-            {
-                if (udpClient.Available > 0)
-                {
-                    byte[] data = udpClient.Receive(ref remoteEP);
-                    string message = Encoding.UTF8.GetString(data).Trim();
-
-                    if (message == "GESTURE_DETECTED")
-                    {
-                        lock (lockObject)
-                        {
-                            gestureDetected = true;
-                            gestureCount++;
-                        }
-                    }
-                }
-                else
-                {
-                    Thread.Sleep(10);
-                }
-            }
-        }
-        catch (SocketException e)
-        {
-            Debug.LogError($"UDP受信エラー: {e.Message}");
-        }
-        catch (System.Exception e)
-        {
-            Debug.LogError($"UDP受信エラー: {e.Message}");
-        }
-    }
-
-    void OnApplicationQuit()
-    {
-        isRunning = false;
-
-        if (udpClient != null)
-        {
-            udpClient.Close();
-        }
-
-        if (receiveThread != null && receiveThread.IsAlive)
-        {
-            receiveThread.Join();
-        }
-    }
-
     void OnDestroy()
     {
-        OnApplicationQuit();
-
         // 最終統計を記録
         if (recordBugCatchData && UserSessionManager.Instance != null && UserSessionManager.Instance.IsUserActive)
         {

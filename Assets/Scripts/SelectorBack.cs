@@ -1,184 +1,211 @@
-using System;
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
+using System.Collections;
+using TMPro;
 
-public class TitleSoundManager : MonoBehaviour
+/// <summary>
+/// 観察シーン（Observation）から、Getのジェスチャで選択画面へ戻る
+/// ・Getのジェスチャ（UDP 9998）は GestureInputHub がまとめて受信している。このスクリプトはポートを開かない
+/// ・シーン開始直後の一定時間はGetを受け付けない（入った直後に手を動かして戻ってしまわないように）
+/// ・Getを受け付けたら「もどるよ！」などの文字を表示してから移動する
+/// ・このセッションでまだクイズをしていなければ、クイズシーンを経由する
+/// ・デバッグ用に、キーボードでも戻れる
+///
+/// ※クラス名はシーンに付いているコンポーネントの参照を保つため、前のまま（WristCursorSceneController）
+/// </summary>
+public class WristCursorSceneController : MonoBehaviour
 {
-    [Header("BGM1設定")]
-    public AudioClip TitleBGM1;
-    [Range(0f, 1f)]
-    public float BGM1Volume = 1f;
-    [Tooltip("ONでループ再生、OFFで1回だけ再生")]
-    public bool BGM1Loop = true;
-    private AudioSource audioSource1;
+    [Header("Getで戻る")]
+    [Tooltip("シーン開始からこの秒数はGetを受け付けない（この間に来たGetは捨てる）")]
+    public float ignoreGestureTime = 2.0f;
 
-    [Header("BGM2設定")]
-    public AudioClip TitleBGM2;
-    [Range(0f, 1f)]
-    public float BGM2Volume = 1f;
-    [Tooltip("ONでループ再生、OFFで1回だけ再生")]
-    public bool BGM2Loop = true;
-    private AudioSource audioSource2;
+    [Header("戻るときの表示")]
+    [Tooltip("戻るときに表示するテキスト（最初は非表示にしておく）")]
+    public TextMeshProUGUI backText;
+    [Tooltip("表示する文字")]
+    public string backMessage = "もどるよ！";
+    [Tooltip("文字を表示してから、シーンを移動するまでの秒数")]
+    public float backDelay = 1.0f;
 
-    [Header("BGM3設定（一定時間を空けてループ）")]
-    public AudioClip TitleBGM3;
-    [Range(0f, 1f)]
-    public float BGM3Volume = 1f;
-    [Tooltip("ONで一定時間を空けてループ再生、OFFで1回だけ再生")]
-    public bool BGM3Loop = true;
-    [Tooltip("シーン開始から最初に再生するまでの秒数")]
-    public float BGM3StartDelay = 0f;
-    [Tooltip("再生が終わってから、次に再生するまでの秒数")]
-    public float BGM3Interval = 5f;
-    private AudioSource audioSource3;
-    private Coroutine bgm3Routine;
+    [Header("効果音（任意。空欄なら鳴らさない）")]
+    [Tooltip("効果音を鳴らすAudioSource（空欄なら自動で追加）")]
+    public AudioSource sfxSource;
+    [Tooltip("戻ることが決まったときの音")]
+    public AudioClip decideSound;
+    [Range(0f, 1f)] public float decideVolume = 1.0f;
+    [Tooltip("決定の音が鳴り終わるまでシーン移動を待つ（オフだと音が途中で切れることがある）")]
+    public bool waitForDecideSound = true;
 
-    [Header("BGM4設定（一定時間を空けてループ）")]
-    public AudioClip TitleBGM4;
-    [Range(0f, 1f)]
-    public float BGM4Volume = 1f;
-    [Tooltip("ONで一定時間を空けてループ再生、OFFで1回だけ再生")]
-    public bool BGM4Loop = true;
-    [Tooltip("シーン開始から最初に再生するまでの秒数")]
-    public float BGM4StartDelay = 0f;
-    [Tooltip("再生が終わってから、次に再生するまでの秒数")]
-    public float BGM4Interval = 5f;
-    private AudioSource audioSource4;
-    private Coroutine bgm4Routine;
+    [Header("Scene Transition Settings")]
+    [Tooltip("遷移先のシーン名")]
+    public string targetSceneName = "Observation_selecter";
 
-    // Start is called before the first frame update
+    [Tooltip("このセッションでまだクイズをしていなければ、こちらのシーンへ移動する（空欄ならクイズなし）")]
+    public string quizSceneName = "Quiz";
+
+    [Tooltip("デバッグ用：オンにすると毎回クイズシーンを経由する")]
+    public bool debugAlwaysShowQuiz = false;
+
+    [Header("Keyboard Input（デバッグ用）")]
+    [Tooltip("戻るためのキー")]
+    public KeyCode backKey = KeyCode.Escape;
+
+    [Tooltip("代替キー")]
+    public KeyCode alternativeBackKey = KeyCode.Backspace;
+
+    [Header("Debug")]
+    public bool showDebugInfo = false;
+
+    private float startTime;
+    private bool isTransitioning = false;
+
     void Start()
     {
-        // BGM1のAudioSource設定
-        audioSource1 = gameObject.AddComponent<AudioSource>();
-        audioSource1.clip = TitleBGM1;
-        audioSource1.volume = BGM1Volume;
-        audioSource1.loop = BGM1Loop; // ループ再生の有無
-        audioSource1.playOnAwake = false; // Awake時には再生しない
-        if (TitleBGM1 != null)
+        startTime = Time.time;
+
+        // 効果音用AudioSourceの準備
+        if (sfxSource == null)
         {
-            audioSource1.Play(); // 手動で再生
+            sfxSource = gameObject.AddComponent<AudioSource>();
+        }
+        sfxSource.playOnAwake = false;
+        sfxSource.loop = false;
+        sfxSource.spatialBlend = 0f; // 2D音声
+
+        if (backText != null)
+        {
+            backText.gameObject.SetActive(false);
         }
 
-        // BGM2のAudioSource設定
-        audioSource2 = gameObject.AddComponent<AudioSource>();
-        audioSource2.clip = TitleBGM2;
-        audioSource2.volume = BGM2Volume;
-        audioSource2.loop = BGM2Loop; // ループ再生の有無
-        audioSource2.playOnAwake = false; // Awake時には再生しない
-        if (TitleBGM2 != null)
-        {
-            audioSource2.Play(); // 手動で再生
-        }
-
-        // BGM3・BGM4のAudioSource設定（ループはコルーチンで間隔を空けて行う）
-        audioSource3 = CreateIntervalSource(TitleBGM3, BGM3Volume);
-        audioSource4 = CreateIntervalSource(TitleBGM4, BGM4Volume);
-
-        if (TitleBGM3 != null)
-        {
-            bgm3Routine = StartCoroutine(PlayWithInterval(
-                audioSource3, BGM3StartDelay, () => BGM3Loop, () => BGM3Interval, () => bgm3Routine = null));
-        }
-        if (TitleBGM4 != null)
-        {
-            bgm4Routine = StartCoroutine(PlayWithInterval(
-                audioSource4, BGM4StartDelay, () => BGM4Loop, () => BGM4Interval, () => bgm4Routine = null));
-        }
+        // ジェスチャの受信は GestureInputHub が行う（無ければ自動で作られる）。前のシーンのGetは捨てる
+        GestureInputHub.Instance.ClearGesture();
     }
 
-    /// <summary>間隔を空けてループするBGM用のAudioSourceを作る</summary>
-    AudioSource CreateIntervalSource(AudioClip clip, float volume)
-    {
-        AudioSource source = gameObject.AddComponent<AudioSource>();
-        source.clip = clip;
-        source.volume = volume;
-        source.loop = false; // 自動ループはOFF（間隔を空けるため）
-        source.playOnAwake = false; // Awake時には再生しない
-        return source;
-    }
-
-    /// <summary>
-    /// 「再生 → 終わったら interval 秒待つ → また再生」と繰り返す
-    /// （loop がOFFなら1回だけ再生して終わる）
-    /// loop・interval は毎回Inspectorの値を読むので、再生中の変更も反映される
-    /// </summary>
-    IEnumerator PlayWithInterval(AudioSource source, float startDelay,
-                                 Func<bool> loop, Func<float> interval, Action onFinished)
-    {
-        if (startDelay > 0f)
-        {
-            yield return new WaitForSeconds(startDelay);
-        }
-
-        while (true)
-        {
-            source.Play();
-
-            // 再生が終わるまで待つ
-            yield return new WaitWhile(() => source.isPlaying);
-
-            // ループOFFならここで終わり
-            if (!loop()) break;
-
-            // 次の再生まで待つ
-            float wait = interval();
-            if (wait > 0f)
-            {
-                yield return new WaitForSeconds(wait);
-            }
-
-            // 待っている間にループOFFにされたら、次は再生しない
-            if (!loop()) break;
-        }
-        onFinished();
-    }
-
-    // Update is called once per frame
     void Update()
     {
-        // インスペクターでのボリューム・ループ設定の変更をリアルタイムに反映
-        UpdateLoopingSource(audioSource1, BGM1Volume, BGM1Loop);
-        UpdateLoopingSource(audioSource2, BGM2Volume, BGM2Loop);
+        if (isTransitioning) return;
 
-        // BGM3：止まっている状態でループONにされたら、間隔を空けて再開する
-        if (audioSource3 != null)
+        // キーボード入力チェック（デバッグ用）
+        if (Input.GetKeyDown(backKey) || Input.GetKeyDown(alternativeBackKey))
         {
-            audioSource3.volume = BGM3Volume;
-            if (BGM3Loop && bgm3Routine == null && TitleBGM3 != null && !audioSource3.isPlaying)
-            {
-                bgm3Routine = StartCoroutine(PlayWithInterval(
-                    audioSource3, BGM3Interval, () => BGM3Loop, () => BGM3Interval, () => bgm3Routine = null));
-            }
+            StartCoroutine(TransitionToScene("Key"));
+            return;
         }
 
-        // BGM4：BGM3と同じ
-        if (audioSource4 != null)
+        // Getのジェスチャ
+        GestureInputHub hub = GestureInputHub.Instance;
+        if (hub == null) return;
+
+        bool gesture = hub.ConsumeGesture(); // 受け付けない時間に来たGetも、ここで受け取って捨てる
+        if (gesture && Time.time - startTime >= ignoreGestureTime)
         {
-            audioSource4.volume = BGM4Volume;
-            if (BGM4Loop && bgm4Routine == null && TitleBGM4 != null && !audioSource4.isPlaying)
-            {
-                bgm4Routine = StartCoroutine(PlayWithInterval(
-                    audioSource4, BGM4Interval, () => BGM4Loop, () => BGM4Interval, () => bgm4Routine = null));
-            }
+            StartCoroutine(TransitionToScene("Gesture"));
         }
     }
 
-    /// <summary>
-    /// BGM1・2の音量とループ設定を反映する
-    /// （ループOFFにすると今の再生が終わったところで止まる。止まった後にONに戻すと再生し直す）
-    /// </summary>
-    void UpdateLoopingSource(AudioSource source, float volume, bool loop)
+    // ------------------------------------------------------------
+    // シーン遷移
+    // ------------------------------------------------------------
+    IEnumerator TransitionToScene(string reason)
     {
-        if (source == null) return;
+        if (isTransitioning) yield break;
+        isTransitioning = true;
 
-        source.volume = volume;
-        source.loop = loop;
-
-        if (loop && source.clip != null && !source.isPlaying)
+        Debug.Log($"WristCursorSceneController: 観察を終了します（{reason}）");
+        if (UserSessionManager.Instance != null && UserSessionManager.Instance.IsUserActive)
         {
-            source.Play();
+            UserSessionManager.Instance.RecordCustomEvent("ObserveEnd", $"Reason={reason}");
         }
+
+        // 「もどるよ！」を表示して、決定の音を鳴らす
+        if (backText != null)
+        {
+            backText.text = backMessage;
+            backText.gameObject.SetActive(true);
+        }
+        PlaySfx(decideSound, decideVolume);
+
+        // このセッションでまだクイズをしていなければクイズシーンへ（見つからなければ選択画面へ）
+        string sceneToLoad = targetSceneName;
+        int targetSceneIndex = -1;
+        bool goQuiz = !string.IsNullOrEmpty(quizSceneName) && (!SessionFlags.QuizDone || debugAlwaysShowQuiz);
+        if (goQuiz)
+        {
+            targetSceneIndex = FindSceneIndex(quizSceneName);
+            if (targetSceneIndex >= 0)
+            {
+                sceneToLoad = quizSceneName;
+            }
+            else
+            {
+                Debug.LogWarning($"WristCursorSceneController: Quiz scene '{quizSceneName}' not found. Going to '{targetSceneName}' instead.");
+            }
+        }
+        if (targetSceneIndex < 0)
+        {
+            targetSceneIndex = FindSceneIndex(targetSceneName);
+        }
+
+        // 文字を見せる時間（決定の音が長ければ、鳴り終わるまで）待つ
+        float wait = backDelay;
+        if (waitForDecideSound && decideSound != null)
+        {
+            wait = Mathf.Max(wait, decideSound.length);
+        }
+        yield return new WaitForSeconds(wait);
+
+        if (targetSceneIndex >= 0)
+        {
+            Debug.Log($"WristCursorSceneController: Loading scene '{sceneToLoad}' (index {targetSceneIndex})");
+            SceneManager.LoadScene(targetSceneIndex);
+        }
+        else
+        {
+            Debug.LogError($"WristCursorSceneController: Scene '{targetSceneName}' not found in build settings!");
+            Debug.LogError("Make sure the scene is added to File > Build Settings > Scenes In Build");
+            isTransitioning = false;
+            if (backText != null) backText.gameObject.SetActive(false);
+        }
+    }
+
+    void PlaySfx(AudioClip clip, float volume)
+    {
+        if (sfxSource != null && clip != null)
+        {
+            sfxSource.PlayOneShot(clip, volume);
+        }
+    }
+
+    int FindSceneIndex(string sceneName)
+    {
+        for (int i = 0; i < SceneManager.sceneCountInBuildSettings; i++)
+        {
+            string scenePath = SceneUtility.GetScenePathByBuildIndex(i);
+            string sceneNameInBuild = System.IO.Path.GetFileNameWithoutExtension(scenePath);
+
+            // 大文字小文字を無視して比較
+            if (sceneNameInBuild.Equals(sceneName, System.StringComparison.OrdinalIgnoreCase))
+            {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    [ContextMenu("Test Scene Transition")]
+    public void TestTransition()
+    {
+        StartCoroutine(TransitionToScene("ContextMenu"));
+    }
+
+    void OnGUI()
+    {
+        if (!showDebugInfo) return;
+        float remain = Mathf.Max(0f, ignoreGestureTime - (Time.time - startTime));
+        GUILayout.BeginArea(new Rect(10, 10, 480, 80));
+        GUILayout.Label("=== Observe End (Get) ===");
+        GUILayout.Label(remain > 0f ? $"Getを受け付けるまで: {remain:F1}秒" : "Get受付中");
+        GUILayout.Label($"移動中: {isTransitioning}");
+        GUILayout.EndArea();
     }
 }

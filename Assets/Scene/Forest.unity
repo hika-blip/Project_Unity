@@ -2472,6 +2472,9 @@ MonoBehaviour:
   pathColor: {r: 0, g: 1, b: 0, a: 1}
   showDebugInfo: 0
   recordPathData: 1
+  bugCatcher: {fileID: 1422593859}
+  enableDebugEndKey: 1
+  debugEndKey: 27
   pauseMovement: 0
 --- !u!4 &193181279 stripped
 Transform:
@@ -174894,6 +174897,11 @@ MonoBehaviour:
   BGM3Loop: 1
   BGM3StartDelay: 0
   BGM3Interval: 5
+  TitleBGM4: {fileID: 0}
+  BGM4Volume: 1
+  BGM4Loop: 1
+  BGM4StartDelay: 0
+  BGM4Interval: 5
 --- !u!4 &1217185814
 Transform:
   m_ObjectHideFlags: 0
@@ -177608,6 +177616,9 @@ MonoBehaviour:
   getText: {fileID: 1176825612}
   bugNameText: {fileID: 368199691}
   debugText: {fileID: 0}
+  endOnTargetCatch: 1
+  targetBug: {fileID: 1660478169}
+  pathFollower: {fileID: 189092181}
   bugDisplayDistance: 2
   bugDisplayScale: 4
   bugRotationSpeed: 90
@@ -177615,9 +177626,7 @@ MonoBehaviour:
   audioSource: {fileID: 0}
   getCatchSound: {fileID: 8300000, guid: 0d3c2b1db17b940eea99fa04999aa8c7, type: 3}
   failureCatchSound: {fileID: 8300000, guid: 925bace2746f84cc2a0540b8dc36aef6, type: 3}
-  scopeActiveSound: {fileID: 8300000, guid: 46fbaa673db654e1395dc3435967fdd8, type: 3}
-  scopeActiveVolume: 1
-  scopeActiveSoundCooldown: 0.5
+  textCooldown: 1
   recordBugCatchData: 1
   scopeImage: {fileID: 1924157842}
   normalScopeSprite: {fileID: 21300000, guid: f87cb6c620b5640cfb2518dfb41530f3, type: 3}

@@ -1053,22 +1053,39 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 11b20659d282a48139d0e7c7e19e4ce3, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  TitleBGM1: {fileID: 0}
-  BGM1Volume: 1
-  BGM1Loop: 1
-  TitleBGM2: {fileID: 0}
-  BGM2Volume: 1
-  BGM2Loop: 1
-  TitleBGM3: {fileID: 0}
-  BGM3Volume: 1
-  BGM3Loop: 1
-  BGM3StartDelay: 0
-  BGM3Interval: 5
-  TitleBGM4: {fileID: 0}
-  BGM4Volume: 1
-  BGM4Loop: 1
-  BGM4StartDelay: 0
-  BGM4Interval: 5
+  leftWristPort: 9995
+  rightWristPort: 9994
+  leftShoulderPort: 9992
+  rightShoulderPort: 9991
+  dataTimeout: 0.3
+  handPickMode: 0
+  handSwitchMargin: 0.05
+  handDownLimit: 1
+  hideCursorWhenHandDown: 1
+  defaultShoulderWidth: 0.35
+  cursorObject: {fileID: 766030614}
+  targetCanvas: {fileID: 1025440452}
+  reachX: 1.5
+  reachY: 1
+  centerHeight: 0
+  smoothTime: 0.1
+  invertX: 1
+  invertY: 1
+  targetSceneName: ob_selecter
+  quizSceneName: Quiz
+  debugAlwaysShowQuiz: 0
+  backButton: {fileID: 1301136181}
+  buttonImage: {fileID: 1301136182}
+  hoverTimeRequired: 2
+  hitboxPadding: 10
+  normalColor: {r: 1, g: 1, b: 1, a: 1}
+  hoverColor: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
+  selectedColor: {r: 0, g: 1, b: 0, a: 1}
+  showProgressBar: 1
+  progressBarImage: {fileID: 1301136182}
+  backKey: 27
+  alternativeBackKey: 8
+  showDebugInfo: 0
 --- !u!1 &1025440450
 GameObject:
   m_ObjectHideFlags: 0

@@ -322,6 +322,11 @@ MonoBehaviour:
   BGM3Loop: 1
   BGM3StartDelay: 0
   BGM3Interval: 5
+  TitleBGM4: {fileID: 0}
+  BGM4Volume: 1
+  BGM4Loop: 1
+  BGM4StartDelay: 0
+  BGM4Interval: 5
 --- !u!4 &636505994
 Transform:
   m_ObjectHideFlags: 0
@@ -664,7 +669,7 @@ GameObject:
   - component: {fileID: 1113278707}
   - component: {fileID: 1113278706}
   m_Layer: 0
-  m_Name: CalibrationManager
+  m_Name: CalibrateHub
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -794,6 +799,58 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 50, y: -30, z: 0}
+--- !u!1 &1535872876
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1535872877}
+  - component: {fileID: 1535872878}
+  m_Layer: 0
+  m_Name: GestureHub
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1535872877
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1535872876}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0.8883257, y: -0.5803993, z: -0.16289502}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1535872878
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1535872876}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3bac390394d2e4732b13706a33a7e7a4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  gesturePort: 9998
+  preGesturePort: 9997
+  gestureMaxAge: 0.3
+  preGestureTimeout: 0.5
+  enableDebugKeys: 1
+  debugGestureKey: 103
+  debugPreGestureKey: 112
+  showDebugInfo: 0
 --- !u!1 &1538844795
 GameObject:
   m_ObjectHideFlags: 0
@@ -1254,7 +1311,7 @@ GameObject:
   - component: {fileID: 1907019027}
   - component: {fileID: 1907019026}
   m_Layer: 0
-  m_Name: SceneController
+  m_Name: TitleSceneController
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -1327,5 +1384,6 @@ SceneRoots:
   - {fileID: 382788186}
   - {fileID: 1538844797}
   - {fileID: 1113278707}
+  - {fileID: 1535872877}
   - {fileID: 1907019027}
   - {fileID: 636505994}

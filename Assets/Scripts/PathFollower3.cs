@@ -2,11 +2,11 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using TMPro;
 using System.Collections;
-using System.Net;
-using System.Net.Sockets;
-using System.Text;
-using System.Threading;
 
+/// <summary>
+/// カメラをパスに沿って動かす。PREGESTURE中は止まる
+/// ※PREGESTURE（UDP 9997）は GestureInputHub がまとめて受信している。このスクリプトはポートを開かない
+/// </summary>
 public class PathFollower3 : MonoBehaviour
 {
     [Header("パス設定")]
@@ -40,7 +40,7 @@ public class PathFollower3 : MonoBehaviour
     [Range(0f, 1f)]
     public float outlineWidth = 0.2f;
     public Color outlineColor = Color.black;
-    public string nextSceneName = "Observation_selector";
+    public string nextSceneName = "ob_selector";
     public float messageDisplayTime = 2f;
 
     [Header("ゲーム終了の効果音")]
@@ -61,15 +61,21 @@ public class PathFollower3 : MonoBehaviour
     [Header("セッション記録")]
     public bool recordPathData = true;
 
+    [Header("捕獲演出との連携")]
+    [Tooltip("BugCatcher2（空欄なら自動で探す）。終点に着いたとき、ゲットの表示中なら消えるまで待つために使う")]
+    public BugCatcher2 bugCatcher;
+
+    [Header("デバッグ用ショートカット")]
+    [Tooltip("キーでForestシーンをすぐ終了できるようにする")]
+    public bool enableDebugEndKey = true;
+    [Tooltip("押すと「ゲームおわり！」を出さずに、すぐ次のシーンへ移動する")]
+    public KeyCode debugEndKey = KeyCode.Escape;
+
     [Header("チュートリアル制御")]
     public bool pauseMovement = false; // trueの時は移動を停止
 
-    // UDP受信用（ポート9997）
-    private UdpClient udpClient;
-    private Thread receiveThread;
-    private bool isRunning = false;
-    private volatile bool isPreGestureActive = false; // PREGESTUREが検出されているか
-    private volatile string lastReceivedMessage = ""; // 最後に受信したメッセージ
+    // PREGESTUREの状態（GestureInputHubから読む）
+    private bool isPreGestureActive = false; // PREGESTUREが検出されているか
     private float currentMoveSpeed = 2.0f;
     private Camera_Move cameraMove;
 
@@ -77,6 +83,10 @@ public class PathFollower3 : MonoBehaviour
     private float currentDistance = 0f;
     private float totalPathLength = 0f;
     private bool isGameOver = false;
+    private bool reachedEnd = false; // 終点に着いて、ゲットの表示が消えるのを待っている
+
+    /// <summary>ゲーム終了の処理が始まったか（BugCatcher2が、これ以降のGetを無視するために使う）</summary>
+    public bool IsGameOver => isGameOver;
 
     private Quaternion targetRotation;
     private Quaternion currentRotation;
@@ -146,60 +156,48 @@ public class PathFollower3 : MonoBehaviour
         //    );
         //}
 
-        StartUDPReceiver();
-    }
+        // PREGESTUREの受信は GestureInputHub が行う（無ければ自動で作られる）
+        _ = GestureInputHub.Instance;
 
-    void StartUDPReceiver()
-    {
-        try
+        if (bugCatcher == null)
         {
-            udpClient = new UdpClient(9997);
-            udpClient.Client.ReceiveTimeout = 1000;
-
-            isRunning = true;
-            receiveThread = new Thread(ReceiveData);
-            receiveThread.IsBackground = true;
-            receiveThread.Start();
-
-            Debug.Log("PathFollower: UDP Receiver started on port 9997");
-        }
-        catch (System.Exception e)
-        {
-            Debug.LogError($"PathFollower: Failed to start UDP receiver: {e.Message}");
+            bugCatcher = FindObjectOfType<BugCatcher2>();
         }
     }
 
-    void ReceiveData()
+    /// <summary>
+    /// ゲーム終了を始める（BugCatcher2から、目標の虫を捕まえたときに呼ばれる）
+    /// 「ゲームおわり！」と効果音を出してから次のシーンへ移動する
+    /// </summary>
+    public void RequestGameOver()
     {
-        IPEndPoint remoteEndPoint = new IPEndPoint(IPAddress.Any, 9997);
-
-        while (isRunning)
-        {
-            try
-            {
-                byte[] data = udpClient.Receive(ref remoteEndPoint);
-                string text = Encoding.UTF8.GetString(data).Trim();
-
-                // 受信したメッセージを保存
-                lastReceivedMessage = text;
-            }
-            catch (SocketException)
-            {
-                continue;
-            }
-            catch (System.Exception e)
-            {
-                if (isRunning)
-                {
-                    Debug.LogWarning($"PathFollower UDP Receive Error: {e.Message}");
-                }
-                Thread.Sleep(100);
-            }
-        }
+        if (isGameOver) return;
+        Debug.Log("PathFollower: ゲーム終了の要求を受けました");
+        StartGameOver();
     }
 
     void Update()
     {
+        // デバッグ用：キーですぐ終了（「ゲームおわり！」は出さない）。チュートリアル中も効く
+        if (enableDebugEndKey && Input.GetKeyDown(debugEndKey) && !isGameOver)
+        {
+            Debug.Log($"PathFollower: デバッグキー（{debugEndKey}）でForestシーンを終了します");
+            isGameOver = true;
+            StopAllCoroutines();
+            LoadNextScene();
+            return;
+        }
+
+        if (isGameOver)
+            return;
+
+        // 終点に着いていたら、ゲットの表示が消えるのを待ってから終了する
+        if (reachedEnd)
+        {
+            if (!IsCatchDisplaying()) StartGameOver();
+            return;
+        }
+
         // チュートリアル中は移動を停止
         if (pauseMovement)
             return;
@@ -210,8 +208,9 @@ public class PathFollower3 : MonoBehaviour
         if (isGameOver)
             return;
 
-        // 受信したメッセージに基づいて速度を制御
-        if (lastReceivedMessage == "PREGESTURE")
+        // PREGESTUREかどうかで速度を制御
+        GestureInputHub hub = GestureInputHub.Instance;
+        if (hub != null && hub.IsPreGesture)
         {
             if (!isPreGestureActive)
             {
@@ -244,10 +243,12 @@ public class PathFollower3 : MonoBehaviour
         // 移動距離を記録
         totalDistanceTraveled += currentMoveSpeed * Time.deltaTime;
 
-        // パスの終わりに到達したらゲーム終了
+        // パスの終わりに到達したらゲーム終了（ゲットの表示中なら、消えるまで終点で待つ）
         if (currentDistance >= totalPathLength)
         {
-            StartGameOver();
+            currentDistance = totalPathLength;
+            reachedEnd = true;
+            if (!IsCatchDisplaying()) StartGameOver();
             return;
         }
 
@@ -297,8 +298,14 @@ public class PathFollower3 : MonoBehaviour
         }
     }
 
+    bool IsCatchDisplaying()
+    {
+        return bugCatcher != null && bugCatcher.IsCatchDisplaying;
+    }
+
     void StartGameOver()
     {
+        if (isGameOver) return;
         isGameOver = true;
 
         // 最終統計を記録
@@ -520,30 +527,5 @@ public class PathFollower3 : MonoBehaviour
                 Gizmos.DrawLine(pathPoints[i], pathPoints[i + 1]);
             }
         }
-    }
-
-    void OnApplicationQuit()
-    {
-        isRunning = false;
-
-        if (receiveThread != null && receiveThread.IsAlive)
-        {
-            receiveThread.Join(1000);
-            if (receiveThread.IsAlive)
-            {
-                receiveThread.Abort();
-            }
-        }
-
-        if (udpClient != null)
-        {
-            udpClient.Close();
-        }
-        Debug.Log("PathFollower: UDP Receiver stopped");
-    }
-
-    void OnDestroy()
-    {
-        OnApplicationQuit();
     }
 }
