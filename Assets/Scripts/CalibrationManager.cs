@@ -17,7 +17,7 @@ public class CalibrationManager : MonoBehaviour
 
     [Header("キャリブレーション設定")]
     public int calibrationFrames = 30;  // キャリブレーションに使用するフレーム数
-    public float calibrationDelay = 5.0f;  // QRコード読み込み後の待機時間（秒）
+    public float calibrationDelay = 2.0f;  // QRコード読み込み後の待機時間（秒）
 
     //[Header("UI設定")]
     //public TextMeshProUGUI statusText;

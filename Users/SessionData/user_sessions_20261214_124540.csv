@@ -1,0 +1,2 @@
+﻿UserID,SessionStart,SessionEnd,TotalPlayTime(sec),TutorialTime(sec),ForestStayTime(sec),ZoneSelectionCount,ZoneSelections,SceneTransitions,CustomEvents,QuizQuestionIDs,QuizCorrectCount,QuizResults
+debug_user,2026-12-14 12:46:00,2026-12-14 12:46:15,15.22,0.00,0.00,0,,,QRCodeScanned:debug_user(12:46:00),,0,

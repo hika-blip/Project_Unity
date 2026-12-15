@@ -1,0 +1,2 @@
+﻿UserID,SessionStart,SessionEnd,TotalPlayTime(sec),TutorialTime(sec),ForestStayTime(sec),ZoneSelectionCount,ZoneSelections,SceneTransitions,CustomEvents,QuizQuestionIDs,QuizCorrectCount,QuizResults
+debug_user,2026-12-14 12:49:10,2026-12-14 12:49:34,23.58,0.00,10.55,0,,Title→Forest(12:49:24); Forest→Forest(12:49:26),"QRCodeScanned:debug_user(12:49:10); CalibrationCompleted:Offset=(0.134,0.258,0.000)(12:49:22); ForestSceneStart:(12:49:26); TutorialManagerStart:Time=116.41(12:49:30); TutorialStart:(12:49:30); BugCatcherStart:TotalBugs=1(12:49:34)",,0,

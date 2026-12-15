@@ -689,7 +689,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   udpPort: 9999
   calibrationFrames: 30
-  calibrationDelay: 5
+  calibrationDelay: 1.5
 --- !u!4 &1113278707
 Transform:
   m_ObjectHideFlags: 0
@@ -1333,7 +1333,7 @@ MonoBehaviour:
   instructionText: {fileID: 1552182629}
   calibrationGaugeImage: {fileID: 1868367766}
   GaugeGuideImage: {fileID: 814424323}
-  calibrationGaugeExtraTime: 1.2
+  calibrationGaugeExtraTime: 0.2
   bobAmplitude: 16
   bobSpeed: 1.8
   nextSceneName: Forest
@@ -1344,7 +1344,7 @@ MonoBehaviour:
   pythonRetryDelay: 0.5
   maxPythonRetries: 0
   calibFailText: "\u3072\u3068\u308A\u3067\u9EC4\u8272\u3044\u7DDA\u306B\u7ACB\u3063\u3066\u306D"
-  pythonCalibSeconds: 1
+  pythonCalibSeconds: 0.3
   cancelKey: 27
   cancelText: "ID\u3092\u3068\u308A\u3051\u3057\u307E\u3057\u305F"
   voiceSource: {fileID: 0}
